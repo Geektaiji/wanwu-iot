@@ -151,6 +151,14 @@ esp_err_t dht11_read(dht11_sample_t *out)
         return ESP_ERR_INVALID_CRC;
     }
 
+    /* 原始帧日志：怀疑读数不对时，串口能直接看到传感器到底吐了什么 */
+    static uint8_t s_last[5];
+    static int s_cnt;
+    if (memcmp(b, s_last, 5) != 0 || (s_cnt++ % 20) == 0) {
+        memcpy(s_last, b, 5);
+        ESP_LOGI(TAG, "原始帧 %02X %02X %02X %02X 校验 %02X", b[0], b[1], b[2], b[3], b[4]);
+    }
+
     out->humidity    = b[0] + b[1] / 10.0f;
     out->temperature = (b[2] & 0x7f) + (b[3] & 0x7f) / 10.0f;
     if (b[2] & 0x80) {             /* 有的模块用 byte2 最高位表示负温 */

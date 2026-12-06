@@ -405,21 +405,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
         bMotFwd.setOnClickListener(v -> applyMotor(1, motorPwm <= 0 ? 60 : motorPwm, true));
         bMotRev.setOnClickListener(v -> applyMotor(2, motorPwm <= 0 ? 60 : motorPwm, true));
-        bMotStop.setOnClickListener(v -> applyMotor(0, 0, true));
+        bMotStop.setOnClickListener(v -> applyMotor(0, motorPwm, true));   // 停转但保留设定百分比
 
         sbMotor.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar sb, int prog, boolean fromUser) {
                 if (!fromUser) return;
-                if (prog > 0) {
-                    motorPwm = prog;
-                    if (motorDir == 0) motorDir = 1;
-                    tvMotorVal.setText((motorDir == 1 ? "正转 " : "反转 ") + prog + "%");
-                    tvMotorVal.setTextColor(UiKit.ACCENT);
-                } else {
-                    tvMotorVal.setText("停止");
-                    tvMotorVal.setTextColor(UiKit.DIM);
-                }
+                motorPwm = prog;
+                if (prog > 0 && motorDir == 0) motorDir = 1;
+                paintMotor();          // 统一由 paintMotor 决定文案，避免两处逻辑不一致
                 UiKit.setPill(bMotFwd, motorDir == 1);
                 UiKit.setPill(bMotRev, motorDir == 2);
                 UiKit.setPill(bMotStop, motorDir == 0);
@@ -562,6 +556,12 @@ public class MainActivity extends Activity implements BleLink.Listener {
         int age = (int) ((SystemClock.elapsedRealtime() - last.stampMs) / 1000);
         if (!last.dhtOk) {
             tvAge.setText("DHT11 无读数（检查接线）· " + age + " 秒前收到状态");
+        } else if (last.hasH && (last.h < 20 || last.h > 90)) {
+            tvAge.setText("湿度 " + HubState.fmt1(last.h) + "% 超出 DHT11 量程(20~90%)"
+                    + "：查探头是否贴近热源/缺 10K 上拉 · " + age + " 秒前");
+        } else if (last.hasT && (last.t < 0 || last.t > 50)) {
+            tvAge.setText("温度 " + HubState.fmt1(last.t) + "℃ 超出 DHT11 量程(0~50℃)"
+                    + "：查探头与接线 · " + age + " 秒前");
         } else {
             String ssid = last.ssid == null ? "" : last.ssid;
             tvAge.setText("数据 " + age + " 秒前更新" + (ssid.isEmpty() ? "" : " · " + ssid));
@@ -615,13 +615,14 @@ public class MainActivity extends Activity implements BleLink.Listener {
         UiKit.setPill(bMotRev, motorDir == 2);
         UiKit.setPill(bMotStop, motorDir == 0);
         if (motorDir == 0) {
-            tvMotorVal.setText("停止");
+            // 停着也显示设定值：用户上次调的速度不该凭空消失
+            tvMotorVal.setText(motorPwm > 0 ? ("停止 · " + motorPwm + "%") : "停止");
             tvMotorVal.setTextColor(UiKit.DIM);
         } else {
             tvMotorVal.setText((motorDir == 1 ? "正转 " : "反转 ") + motorPwm + "%");
             tvMotorVal.setTextColor(UiKit.ACCENT);
         }
-        if (!dragMotor) sbMotor.setProgress(motorDir == 0 ? 0 : motorPwm);
+        if (!dragMotor) sbMotor.setProgress(motorPwm);
     }
 
     // -------------------------------------------------------------- 指令发送
@@ -646,7 +647,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
     private void applyMotor(int dir, int pwm, boolean send) {
         motorDir = dir;
-        motorPwm = dir == 0 ? 0 : Math.max(1, Math.min(100, pwm));
+        motorPwm = Math.max(0, Math.min(100, pwm));   // 停止时保留设定值，不要归零
         motorHold = SystemClock.elapsedRealtime() + 1500;
         paintMotor();
         if (!send) return;

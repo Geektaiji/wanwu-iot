@@ -60,8 +60,7 @@ void app_motor_set(int dir, int pwm)
 {
     clamp_pct(&pwm);
     if (dir != 1 && dir != 2) {
-        dir = 0;
-        pwm = 0;
+        dir = 0;      /* 停转：两路输出归零，但 pwm 保留为"设定值"，App 才能回显百分比 */
     }
     g_motor.dir = dir;
     g_motor.pwm = pwm;
