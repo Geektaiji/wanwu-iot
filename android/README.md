@@ -5,6 +5,8 @@
 
 纯 Android framework 实现，零第三方依赖（不引 AndroidX / OkHttp / Kotlin），APK 只有 300 多 KB。
 
+> 本目录是 monorepo 里的**手机端**。整体架构、固件与中继服务见 [根 README](../README.md)。
+
 ![图标](docs/icon_512.png)
 
 ## 功能
