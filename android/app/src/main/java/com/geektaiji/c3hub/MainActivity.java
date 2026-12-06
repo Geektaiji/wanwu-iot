@@ -294,19 +294,15 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
         TextView num = UiKit.big(this, 34);
         num.setText("--");
-        // 大字号/窄屏下自动缩小，保证 "28.4" 这类值完整显示（不会被挤成一个字符）
+        // 单位并进同一个 TextView（缩小到 42%），数字自己独占整块宽度：
+        // 大字号/窄屏下原来"数字 + 单位"两个 View 抢宽度，会把 28.3 挤掉
         num.setMaxLines(1);
         if (Build.VERSION.SDK_INT >= 26) {
-            num.setAutoSizeTextTypeUniformWithConfiguration(16, 34, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            num.setAutoSizeTextTypeUniformWithConfiguration(14, 34, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         }
         if (temp) tvTemp = num; else tvHum = num;
 
-        TextView u = UiKit.medium(this, 13, UiKit.DIM);
-        u.setText(unit);
-        u.setPadding(UiKit.dp(this, 3), 0, 0, UiKit.dp(this, 6));
-
-        b.addView(num, UiKit.wrap(this));
-        b.addView(u, UiKit.wrap(this));
+        b.addView(num, UiKit.w(this, 1f));
         return b;
     }
 
@@ -582,6 +578,22 @@ public class MainActivity extends Activity implements BleLink.Listener {
         }
     }
 
+    /** 数值 + 小号单位拼在一个 TextView 里，省掉一个抢宽度的子 View */
+    private void setMetric(TextView v, String value, String unit) {
+        if (v == null) return;
+        if (value == null || "--".equals(value)) {
+            v.setText("--");
+            return;
+        }
+        android.text.SpannableString ss = new android.text.SpannableString(value + unit);
+        int st = value.length(), en = ss.length();
+        ss.setSpan(new android.text.style.RelativeSizeSpan(0.42f), st, en,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new android.text.style.ForegroundColorSpan(UiKit.DIM), st, en,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        v.setText(ss);
+    }
+
     private void refreshFromState() {
         // 从设备状态里学 id/token（BLE 或局域网都带），存下来给远程控制用
         if (last != null && last.id != null && !last.id.isEmpty()
@@ -594,13 +606,13 @@ public class MainActivity extends Activity implements BleLink.Listener {
             }
         }
         if (last == null) {
-            tvTemp.setText("--");
-            tvHum.setText("--");
+            setMetric(tvTemp, "--", "°C");
+            setMetric(tvHum, "--", "%");
             updateAge();
             return;
         }
-        tvTemp.setText(last.hasT ? HubState.fmt1(last.t) : "--");
-        tvHum.setText(last.hasH ? HubState.fmt1(last.h) : "--");
+        setMetric(tvTemp, last.hasT ? HubState.fmt1(last.t) : "--", "°C");
+        setMetric(tvHum, last.hasH ? HubState.fmt1(last.h) : "--", "%");
 
         long now = SystemClock.elapsedRealtime();
         if (now > ledHold) {

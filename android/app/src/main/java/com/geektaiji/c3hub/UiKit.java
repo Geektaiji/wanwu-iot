@@ -103,6 +103,12 @@ final class UiKit {
         b.setBackground(pillBg(c, false, false));
         b.setTextColor(DIM);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        // 系统字体放大时（2x）按钮高度固定会把文字压扁，这里让字号自适应可用空间
+        b.setSingleLine(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            b.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         return b;
     }
 
