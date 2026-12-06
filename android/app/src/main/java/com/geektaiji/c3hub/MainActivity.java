@@ -70,6 +70,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
     private Button btnBle, btnProv, btnCloud;
     private TextView tvNoteBottom;
     private boolean autoSwitched = false;   /* 配网后是否已自动切到远程控制 */
+    private long provSentAt = 0;            /* 最近一次下发配网指令的时刻 */
     /* 云端中继：设备 id + 访问 token，第一次通过 BLE/局域网连上设备时学会并持久化 */
     private String cloudId = "";
     private String cloudTok = "";
@@ -823,8 +824,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
     @Override
     public void onBleStatus(HubState s) {
         last = s;
-        // 配网成功：设备报回局域网 IP → 自动切到远程控制（HTTP），BLE 不再需要
-        if (!autoSwitched && s.wifi == 1 && s.ip != null && !s.ip.isEmpty()
+        // 配网成功后自动切到局域网（HTTP）——但只在"刚下发过配网指令"的 90 秒内，
+        // 否则用户点 [BLE 连接] 就是想要 BLE，不能两秒后自己跳走
+        boolean justProvisioned = provSentAt > 0
+                && SystemClock.elapsedRealtime() - provSentAt < 90_000;
+        if (!autoSwitched && justProvisioned && s.wifi == 1 && s.ip != null && !s.ip.isEmpty()
                 && !"0.0.0.0".equals(s.ip) && channel == CH_BLE) {
             autoSwitched = true;
             note = "设备已联网 " + s.ip + "，已切换远程控制（手机需连同一个 WiFi）";
@@ -1166,6 +1170,8 @@ public class MainActivity extends Activity implements BleLink.Listener {
             o.put("cmd", "wifi");
             o.put("ssid", ssid);
             o.put("pass", pass);
+            provSentAt = SystemClock.elapsedRealtime();   // 记下配网时刻，用于"配完自动切局域网"
+            autoSwitched = false;
             if (viaBle && channel == CH_BLE && bleReady) {
                 if (ble.write(o)) {
                     note = "已通过 BLE 下发配网：" + ssid + "，等待设备联网…";
