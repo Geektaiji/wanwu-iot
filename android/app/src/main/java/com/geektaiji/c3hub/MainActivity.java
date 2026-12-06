@@ -294,6 +294,11 @@ public class MainActivity extends Activity implements BleLink.Listener {
 
         TextView num = UiKit.big(this, 34);
         num.setText("--");
+        // 大字号/窄屏下自动缩小，保证 "28.4" 这类值完整显示（不会被挤成一个字符）
+        num.setMaxLines(1);
+        if (Build.VERSION.SDK_INT >= 26) {
+            num.setAutoSizeTextTypeUniformWithConfiguration(16, 34, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         if (temp) tvTemp = num; else tvHum = num;
 
         TextView u = UiKit.medium(this, 13, UiKit.DIM);
@@ -310,6 +315,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
         LinearLayout head = UiKit.row(this);
         head.addView(UiKit.label(this, "LED 照明"), UiKit.w(this, 1f));
         tvLedVal = UiKit.medium(this, 13, UiKit.ACCENT);
+        tvLedVal.setMaxLines(1);   // 大字号下不换行/不截断
+        if (Build.VERSION.SDK_INT >= 26) {
+            tvLedVal.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         tvLedVal.setText("80%");
         head.addView(tvLedVal, UiKit.wrap(this));
         card.addView(head, UiKit.match(this));
@@ -372,6 +381,10 @@ public class MainActivity extends Activity implements BleLink.Listener {
         LinearLayout head = UiKit.row(this);
         head.addView(UiKit.label(this, "电机"), UiKit.w(this, 1f));
         tvMotorVal = UiKit.medium(this, 13, UiKit.ACCENT);
+        tvMotorVal.setMaxLines(1);   // 大字号下不换行/不截断
+        if (Build.VERSION.SDK_INT >= 26) {
+            tvMotorVal.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         tvMotorVal.setText("停止");
         head.addView(tvMotorVal, UiKit.wrap(this));
         card.addView(head, UiKit.match(this));
@@ -440,7 +453,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         LinearLayout card = UiKit.card(this);
         card.addView(UiKit.label(this, "连接"), UiKit.match(this));
 
-        btnBle = UiKit.pill(this, "BLE 连接（扫描附近设备）");
+        btnBle = UiKit.pill(this, "BLE 连接");
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 40));
         blp.topMargin = UiKit.dp(this, 10);
@@ -456,7 +469,7 @@ public class MainActivity extends Activity implements BleLink.Listener {
         card.addView(r2, r2lp);
 
         // 远程控制：走公网中继，手机在 4G / 别人家 WiFi 下都能控
-        btnCloud = UiKit.pill(this, "远程控制（互联网）");
+        btnCloud = UiKit.pill(this, "远程控制");
         LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, UiKit.dp(this, 40));
         clp2.topMargin = UiKit.dp(this, 8);
