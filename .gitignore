@@ -1,4 +1,4 @@
-# Gradle / Android
+# ---------- Android ----------
 .gradle/
 build/
 local.properties
@@ -7,20 +7,28 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+android/tools/art_*.png
+android/tools/preview_*.png
+android/tools/store_512.png
+android/screenshots/
 
-# 签名与密钥
+# ---------- ESP-IDF ----------
+firmware/build/
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+.vscode/
+
+# ---------- 密钥 ----------
 *.jks
 *.keystore
 *.p12
+*.pem
 
-# 图标中间产物（res 里的成品要提交）
-tools/art_*.png
-tools/preview_*.png
-tools/store_512.png
-
-# 系统
+# ---------- 杂项 ----------
 .DS_Store
 *.log
 
-# 开发截图不入库（docs/ 里只放 README 用图）
-screenshots/
+# ---------- Python ----------
+__pycache__/
+*.pyc

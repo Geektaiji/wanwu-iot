@@ -1,22 +1,15 @@
 # 万物互联 · WanWu IoT
 
-一块 **ESP32-C3 SuperMini** 的温湿度 / 灯 / 电机 控制 App。
-三种通道任选：**蓝牙（近场）**、**局域网 HTTP**、**公网中继（人在外面也能控）**。
+一套**完整可跑**的自托管物联网控制闭环：ESP32-C3 设备固件 + 安卓 App + 公网中继服务端。
+手机在**任何网络**（同一 WiFi、蓝牙近场、甚至 4G）下都能看温湿度、控灯、控电机。
 
-纯 Android framework 实现，零第三方依赖（不引 AndroidX / OkHttp / Kotlin），APK 只有 300 多 KB。
-
-![图标](docs/icon_512.png)
-
-## 功能
-
-| 模块 | 说明 |
-|---|---|
-| 温湿度 | DHT11，RMT 硬件捕获；读失败如实显示 `--`，不编数字 |
-| 灯 | 开关 + 0~100% 亮度（LEDC PWM） |
-| 电机 | L9110H 双输入直驱，正转 / 反转 / 0~100% 调速 |
-| 配网 | 设备开**开放热点**（无密码）→ App 下发 SSID/密码 → 拿到 IP 后热点自动关闭 |
-| 远程控制 | 设备主动长轮询云端中继，家里没有公网 IP 也能从 4G 控制 |
-| 检查更新 | 应用内读取 `latest.json` → 下载 APK → 拉起系统安装器 |
+```
+wanwu-iot/
+├── firmware/   ESP32-C3 SuperMini 固件（ESP-IDF v6）：DHT11 / LED / L9110H / BLE / HTTP / 中继客户端
+├── android/    安卓 App「万物互联」：纯 framework Java，零第三方依赖，300 多 KB
+├── relay/      公网中继（Python 标准库，systemd + Caddy 反代），让没有公网 IP 的家也能被控
+└── docs/       图标与截图（android/docs）
+```
 
 ## 架构
 
@@ -38,6 +31,7 @@
 ```
 
 设备**出站**连接中继，所以不需要公网 IP、不需要端口映射、不需要 DDNS——天然穿 NAT。
+中继只存内存状态（在线窗口 15 秒），不落盘、不碰用户数据。
 
 ## 三通道对比
 
@@ -47,7 +41,55 @@
 | 局域网 | 手机和设备在同一 WiFi | ~2 s 轮询 | 家里日常使用 |
 | 公网中继 | 设备能上外网 | ~2 s（长轮询） | 人在外面 |
 
-远程控制首次使用必须先用 BLE 连一次设备：App 会从设备状态里取到 `id`（MAC）和访问 `token` 存进本地，之后才认识"这是我家那台"。
+## 快速开始
+
+### 1. 固件（device）
+
+```bash
+cd firmware
+. $IDF_PATH/export.sh          # ESP-IDF v6.x
+idf.py set-target esp32c3
+idf.py -p /dev/ttyACM0 flash monitor
+```
+
+- 空片直接能跑：未配网时开**开放热点** `C3-SensorHub`（无密码），手机连上后打开 `http://192.168.4.1` 即可控制并配网
+- 配网成功（拿到 IP）后热点自动关闭；掉线会自动重开，方便改错密码
+- 长按 BOOT(GPIO9) 3 秒 = 清除配网
+- 接线：DHT11 DATA→GPIO5（10K 上拉 3.3V）、LED→GPIO8（低有效）、L9110H IA→GPIO6 / IB→GPIO7
+- 电机电源必须外部 2.5~12V 并与板子共地，板载 LDO 只有 500mA 带不动电机
+
+> 原生 USB-Serial/JTAG 板：打开串口时若 DTR/RTS 为高，芯片会停在下载模式。脚本里 open 后立刻把 `dtr=False, rts=False`。
+
+### 2. App（android）
+
+```bash
+cd android
+cat >> local.properties <<'EOF'
+sdk.dir=/path/to/android-sdk
+xingji.storeFile=/path/to/your.jks
+xingji.storePassword=******
+xingji.keyPassword=******
+EOF
+JAVA_HOME=/path/to/jdk17 ./gradlew assembleRelease --no-daemon
+# 产物 android/app/build/outputs/apk/release/app-release.apk
+```
+
+详细功能、协议、目录说明见 [android/README.md](android/README.md)。
+
+### 3. 中继（relay）
+
+```bash
+# 部署到有公网 IP 的机器
+scp relay/relay.py root@<vps>:/opt/c3relay/relay.py
+scp relay/c3relay.service root@<vps>:/etc/systemd/system/
+ssh root@<vps> 'systemctl enable --now c3relay'      # 监听 127.0.0.1:8123
+
+# Caddy 反代（保留 /c3relay 前缀，relay.py 自己会剥）
+#   handle /c3relay/* { reverse_proxy 127.0.0.1:8123 }
+#   @private not path /c3relay/*
+```
+
+固件里的 `main/cloud_relay.c` 把 `BASE` 改成你的域名即可。App 里的 `CLOUD_BASE` 同理。
 
 ## 协议
 
@@ -61,7 +103,7 @@
 
 `dir`：0 停止 / 1 正转 / 2 反转；`pwm`：0~100。
 
-状态体（`GET /api/status`，中继接口原样透传）：
+状态体（`GET /api/status`）：
 
 ```json
 {"ok":1,"dev":"c3-hub","fw":"1.0.0","uptime":119,"id":"1020baadb2a0","tok":"…",
@@ -70,70 +112,35 @@
  "led":{"on":0,"pwm":0},"motor":{"dir":0,"pwm":0}}
 ```
 
-`dht.ok=0` 时 `t/h` 为 `null`，界面必须显示 `--`。
+`dht.ok=0` 时 `t/h` 为 `null`，界面显示 `--`，绝不编造读数。
 
-BLE：设备名 `C3-SensorHub`，服务 `6e400001-b5a3-f393-e0a9-e50e24dcca9e`，
-RX `…0002` 收 JSON，TX `…0003` 每 2 s notify（需 `requestMtu(512)` + 写 CCCD）。
+中继接口：
 
-## 构建
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/c3relay/dev/<id>/status?tok=` | 设备上报状态（每 2s） |
+| GET | `/c3relay/dev/<id>/cmd?tok=&wait=15` | 设备长轮询取命令，204 = 无命令 |
+| GET | `/c3relay/app/<id>/status?tok=` | App 查询：`{ok,online,age,status}` |
+| POST | `/c3relay/app/<id>/cmd?tok=` | App 下发：`{ok,queued}` |
 
-```bash
-# 签名口令不放仓库：写到 local.properties（已在 .gitignore）
-cat >> local.properties <<'EOF'
-sdk.dir=/path/to/android-sdk
-xingji.storeFile=/path/to/your.jks
-xingji.storePassword=******
-xingji.keyPassword=******
-EOF
+设备身份：`id` = MAC 十二位十六进制；`tok` = 首次开机随机生成存 NVS。
+App 第一次通过 BLE 或局域网连上设备时自动学会并存本地。
 
-JAVA_HOME=/path/to/jdk17 ./gradlew assembleRelease --no-daemon
-# 产物：app/build/outputs/apk/release/app-release.apk
-```
+## 自托管清单
 
-没有现成签名也可以直接打 debug 包：`./gradlew assembleDebug`。
-
-## 图标
-
-`tools/make_icon.py` 用纯 PIL 生成（4× 超采样 + 加色辉光），不依赖 SVG/ImageMagick：
-
-```bash
-python3 tools/make_icon.py   # 重新生成全部密度图标 + 自适应图标前景/背景
-```
-
-自适应图标采用「背景层 = 渐变+光晕 / 前景层 = 图案」两层结构，图案收在安全区内。
-
-## 目录
-
-```
-app/src/main/java/com/geektaiji/c3hub/
-├── MainActivity.java   主界面 + 三通道状态机 + 配网 + 自更新
-├── BleLink.java        BLE 扫描/连接/MTU/JSON 收发
-├── HttpLink.java       HTTP 轮询与下发（局域网 + 中继共用）
-├── HubState.java       状态解析（HTTP / BLE / 中继三种格式）
-├── ApkProvider.java    手写 FileProvider，把下载好的 APK 交给系统安装器
-└── UiKit.java          极简样式工具
-tools/make_icon.py      图标生成器
-tools/mock_device.py    假设备（宿主起 HTTP，模拟 C3 的 /api/*）
-tools/capture_flow.py   无头模拟器验收流水线：安装→点按→截图→查崩溃
-screenshots/            模拟器与真机验证截图
-```
-
-## 验证
-
-```bash
-python3 tools/mock_device.py 18080 > /tmp/mock.log 2>&1 &   # 假设备
-python3 tools/capture_flow.py app/build/outputs/apk/release/app-release.apk screenshots
-```
-
-真机链路（ESP32-C3）实测过：配网拿到 `192.168.1.31`、温湿度实时、LED/电机下发生效、
-公网中继 `online:1 / age≤2s`、手机端点击 → 设备执行 → 状态回传全链路闭环。
+| 部件 | 依赖 |
+|---|---|
+| 固件 | ESP-IDF v6.x（无第三方组件，JSON 用自带的 `minijson.c`） |
+| App | JDK 17 + Android SDK 35（无 AndroidX / OkHttp / Kotlin） |
+| 中继 | Python 3.8+ 标准库（无 pip 依赖） |
+| 反代 | Caddy（自动 HTTPS） |
 
 ## 版本
 
 | 版本 | 内容 |
 |---|---|
-| 1.5.0 | 更名 **万物互联**；全新科技感 IoT 图标（自适应图标）；签名口令移出仓库 |
-| 1.4.0 | 新增公网远程控制（云端中继长轮询） |
+| 1.5.0 | 更名 **万物互联**；科技感 IoT 自适应图标；签名口令移出仓库；仓库合并为 monorepo |
+| 1.4.0 | 公网远程控制（云端中继长轮询） |
 | 1.3.0 | 应用内检查更新 / 自下载 / 自安装 |
 | 1.2.0 | 配网热点改开放无密码，配网成功自动关闭 |
 | 1.1.0 | 界面让开状态栏；连接卡精简 |

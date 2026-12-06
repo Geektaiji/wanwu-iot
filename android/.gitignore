@@ -1,0 +1,26 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 签名与密钥
+*.jks
+*.keystore
+*.p12
+
+# 图标中间产物（res 里的成品要提交）
+tools/art_*.png
+tools/preview_*.png
+tools/store_512.png
+
+# 系统
+.DS_Store
+*.log
+
+# 开发截图不入库（docs/ 里只放 README 用图）
+screenshots/
